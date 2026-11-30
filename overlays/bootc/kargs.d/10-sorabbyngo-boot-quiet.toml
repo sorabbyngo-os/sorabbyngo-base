@@ -1,0 +1,10 @@
+# Sorabbyngo OS graphical boot experience
+# Keep critical kernel and system errors visible.
+kargs = [
+    "quiet",
+    "splash",
+    "rhgb",
+    "systemd.show_status=false",
+    "rd.udev.log_level=3",
+    "udev.log_level=3",
+]

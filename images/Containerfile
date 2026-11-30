@@ -14,12 +14,12 @@ RUN set -eu; \
     rm -rf /tmp/pkg /tmp/packages.txt /var/cache/libdnf5 /var/cache/ldconfig /var/lib/dnf/repos /var/log/dnf5.log /run/dnf
 
 COPY overlays/os-release /usr/lib/os-release
-RUN sed -i "s/@FEDORA_VERSION@/${FEDORA_VERSION}/g" /usr/lib/os-release
 
-COPY overlays/identity/fedora-release /usr/lib/fedora-release
+COPY overlays/identity/sorabbyngo-release /usr/lib/fedora-release
 COPY overlays/identity/issue /usr/lib/issue
 COPY overlays/identity/issue.net /usr/lib/issue.net
 COPY overlays/dracut/50-plymouth.conf /usr/lib/dracut/dracut.conf.d/50-plymouth.conf
+COPY overlays/bootc/kargs.d/ /usr/lib/bootc/kargs.d/
 COPY overlays/plymouth/plymouthd.defaults /usr/share/plymouth/plymouthd.defaults
 COPY overlays/tmpfiles/sorabbyngo-plymouth.conf /usr/lib/tmpfiles.d/sorabbyngo-plymouth.conf
 COPY overlays/tmpfiles/sorabbyngo-base.conf /usr/lib/tmpfiles.d/sorabbyngo-base.conf
@@ -30,11 +30,11 @@ RUN set -eu; set -- /usr/lib/modules/*; [ "$#" -eq 1 ]; kver="${1##*/}"; env DRA
 RUN set -eu; \
     grep -qx 'ID=sorabbyngo' /usr/lib/os-release; \
     grep -qx 'VERSION_ID="1.0"' /usr/lib/os-release; \
-    grep -qx 'PRETTY_NAME="Sorabbyngo OS ONE 1.0 (Pre-alpha)"' /usr/lib/os-release; \
-    grep -Fqx "SORABBYNGO_BASE=\"Fedora ${FEDORA_VERSION}\"" /usr/lib/os-release; \
-    grep -qx 'Sorabbyngo OS ONE' /usr/lib/fedora-release; \
-    grep -qx 'Sorabbyngo OS ONE' /usr/lib/issue; \
-    grep -qx 'Sorabbyngo OS ONE' /usr/lib/issue.net
+    grep -qx 'NAME="Sorabbyngo OS"' /usr/lib/os-release; \
+    grep -qx 'PRETTY_NAME="Sorabbyngo OS 1.0 (Pre-alpha)"' /usr/lib/os-release; \
+    grep -qx 'Sorabbyngo OS' /usr/lib/fedora-release; \
+    grep -qx 'Sorabbyngo OS' /usr/lib/issue; \
+    grep -qx 'Sorabbyngo OS' /usr/lib/issue.net
 
 COPY presets/sorabbyngo.preset /tmp/sorabbyngo-presets/gnome.preset
 COPY presets/sorabbyngo-xfce.preset /tmp/sorabbyngo-presets/xfce.preset
@@ -47,6 +47,8 @@ RUN rm -f /var/lib/xkb/README.compiled
 RUN bootc container lint --fatal-warnings
 COPY overlays/gnome/vendor.conf /tmp/sorabbyngo-gnome-vendor.conf
 RUN if [ "${DESKTOP}" = gnome ]; then install -D /tmp/sorabbyngo-gnome-vendor.conf /usr/share/gnome-initial-setup/vendor.conf; fi; rm -f /tmp/sorabbyngo-gnome-vendor.conf
+COPY overlays/gnome/schemas/org.gnome.login-screen.gschema.override /usr/share/glib-2.0/schemas/org.gnome.login-screen.gschema.override
+RUN glib-compile-schemas /usr/share/glib-2.0/schemas/
 
 # OS ONE Fastfetch branding
 COPY overlays/fastfetch/sorabbyngo-logo.png /usr/share/pixmaps/sorabbyngo-logo.png

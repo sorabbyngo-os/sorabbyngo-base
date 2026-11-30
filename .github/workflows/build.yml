@@ -34,8 +34,8 @@ jobs:
 
       - name: Verify os-release
         run: |
-          podman run --rm -e EXPECTED_FEDORA_VERSION="${FEDORA_VERSION}" "${IMAGE}:build" sh -c \
-            '. /usr/lib/os-release && test "$ID" = sorabbyngo && test "$VERSION_ID" = "1.0" && test "$PRETTY_NAME" = "Sorabbyngo OS ONE 1.0 (Pre-alpha)" && test "$SORABBYNGO_BASE" = "Fedora ${EXPECTED_FEDORA_VERSION}"'
+          podman run --rm "${IMAGE}:build" sh -c \
+            '. /usr/lib/os-release && test "$ID" = sorabbyngo && test "$NAME" = "Sorabbyngo OS" && test "$VERSION_ID" = "1.0" && test "$PRETTY_NAME" = "Sorabbyngo OS 1.0 (Pre-alpha)"'
 
       - name: Push to GHCR (main and scheduled runs only)
         if: github.event_name != 'pull_request'

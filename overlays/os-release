@@ -1,11 +1,8 @@
 NAME="Sorabbyngo OS"
 ID=sorabbyngo
-ID_LIKE="fedora"
 VERSION_ID="1.0"
-VERSION="OS ONE 1.0 (Pre-alpha)"
-PRETTY_NAME="Sorabbyngo OS ONE 1.0 (Pre-alpha)"
+VERSION="1.0 (Pre-alpha)"
+PRETTY_NAME="Sorabbyngo OS 1.0 (Pre-alpha)"
 SORABBYNGO_VERSION="1.0"
-SORABBYNGO_GENERATION="ONE"
-SORABBYNGO_BASE="Fedora @FEDORA_VERSION@"
 HOME_URL="https://github.com/sorabbyngo-os"
 BUG_REPORT_URL="https://github.com/sorabbyngo-os/fedora-base/issues"

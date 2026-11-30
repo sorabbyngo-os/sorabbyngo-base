@@ -1,6 +1,6 @@
 [Plymouth Theme]
-Name=Sorabbyngo OS ONE
-Description=Sorabbyngo OS ONE boot splash
+Name=Sorabbyngo OS
+Description=Sorabbyngo OS boot splash
 ModuleName=script
 
 [script]

@@ -1,0 +1,12 @@
+# Local RPM build outputs
+*.rpm
+*.src.rpm
+*.nosrc.rpm
+/rpmbuild/
+/BUILD/
+/BUILDROOT/
+/RPMS/
+/SRPMS/
+
+# Local generated artifacts
+/artifacts/
