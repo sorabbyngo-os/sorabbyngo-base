@@ -28,7 +28,6 @@ Source2:        gdm.sysusers
 # Downstream patches
 Patch:          0001-Honor-initial-setup-being-disabled-by-distro-install.patch
 Patch:          0001-data-add-system-dconf-databases-to-gdm-profile.patch
-Patch:          0001-Add-headless-session-files.patch
 
 BuildRequires:  dconf
 BuildRequires:  desktop-file-utils
@@ -50,12 +49,12 @@ BuildRequires:  pkgconfig(libselinux)
 BuildRequires:  pkgconfig(libsystemd)
 BuildRequires:  pkgconfig(ply-boot-client)
 BuildRequires:  pkgconfig(systemd)
-BuildRequires:  pkgconfig(xau)
 BuildRequires:  systemd-rpm-macros
 BuildRequires:  which
 BuildRequires:  yelp-tools
 
 %if %{with x11}
+BuildRequires:  pkgconfig(xau)
 BuildRequires:  pkgconfig(x11)
 %endif
 
@@ -72,13 +71,12 @@ Requires: gnome-settings-daemon >= 3.27.90
 Requires: gnome-shell
 Requires: iso-codes
 # We need 1.0.4-5 since it lets us use "localhost" in auth cookies
-Requires: libXau >= 1.0.4-4
 Requires: pam
 Requires: /sbin/nologin
 Requires: systemd >= 186
-Requires: python3-pam
 
 %if %{with x11}
+Requires: libXau >= 1.0.4-4
 Requires: xorg-x11-xinit
 %endif
 
@@ -174,7 +172,6 @@ ln -sf ../X11/xinit/Xsession %{buildroot}%{_sysconfdir}/gdm/
 %if %{with x11}
 %{_libexecdir}/gdm-x-session
 %endif
-%{_libexecdir}/gdm-headless-login-session
 %{_sbindir}/gdm
 %{_bindir}/gdm-config
 %dir %{_datadir}/dconf
@@ -203,7 +200,6 @@ ln -sf ../X11/xinit/Xsession %{buildroot}%{_sysconfdir}/gdm/
 %config %{_sysconfdir}/pam.d/gdm-switchable-auth
 %{_sysconfdir}/pam.d/gdm-launch-environment
 %{_unitdir}/gdm.service
-%{_unitdir}/gnome-headless-session@.service
 %dir %{_userunitdir}/gnome-session@gnome-login.target.d/
 %{_userunitdir}/gnome-session@gnome-login.target.d/gnome-login.session.conf
 %{_sysusersdir}/%{name}.conf

@@ -2,6 +2,7 @@
 # Keep critical kernel and system errors visible.
 kargs = [
     "quiet",
+    "loglevel=3",
     "splash",
     "rhgb",
     "systemd.show_status=false",

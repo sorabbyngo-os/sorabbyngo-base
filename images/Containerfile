@@ -5,13 +5,23 @@ ARG DESKTOP=gnome
 ARG PACKAGE_SETS="core desktop security containers ${DESKTOP}"
 
 COPY images/packages-*.list /tmp/pkg/
+COPY packaging/keys/sorabbyngo-rpm-signing.pub /tmp/sorabbyngo-rpm-signing.pub
+COPY packaging/gnome/packages/gdm/RPMS/x86_64/gdm-50.3-1.sorabbyngo.fc44.x86_64.rpm /tmp/gdm.rpm
+
 RUN set -eu; \
     for s in ${PACKAGE_SETS}; do \
       sed -e 's/#.*//' -e 's/[[:space:]]*$//' -e '/^$/d' "/tmp/pkg/packages-${s}.list"; \
     done | sort -u > /tmp/packages.txt; \
-    dnf -y install --setopt=install_weak_deps=False $(cat /tmp/packages.txt); \
+    if [ "${DESKTOP}" = gnome ]; then \
+      rpm --import /tmp/sorabbyngo-rpm-signing.pub; \
+      rpmkeys --checksig --verbose /tmp/gdm.rpm; \
+      dnf -y install --setopt=install_weak_deps=False --setopt=localpkg_gpgcheck=True $(cat /tmp/packages.txt) /tmp/gdm.rpm; \
+      rpm -q gdm; \
+    else \
+      dnf -y install --setopt=install_weak_deps=False $(cat /tmp/packages.txt); \
+    fi; \
     dnf clean all; \
-    rm -rf /tmp/pkg /tmp/packages.txt /var/cache/libdnf5 /var/cache/ldconfig /var/lib/dnf/repos /var/log/dnf5.log /run/dnf
+    rm -rf /tmp/pkg /tmp/packages.txt /tmp/gdm.rpm /tmp/sorabbyngo-rpm-signing.pub /var/cache/libdnf5 /var/cache/ldconfig /var/lib/dnf/repos /var/log/dnf5.log /run/dnf
 
 COPY overlays/os-release /usr/lib/os-release
 
