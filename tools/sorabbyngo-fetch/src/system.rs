@@ -952,36 +952,118 @@ fn storage_info() {
     }
 }
 
-fn network_info() {
+fn network_label(interface: &str) -> &'static str {
+    let name = interface.split('@').next().unwrap_or(interface);
+
+    if name == "lo" {
+        "Loopback"
+    } else if name.starts_with("tailscale") || name.starts_with("tun") {
+        "VPN"
+    } else if name.starts_with("virbr") {
+        "Virtual bridge"
+    } else if name.starts_with("vnet") || name.starts_with("tap") {
+        "Virtual machine link"
+    } else if std::path::Path::new(&format!("/sys/class/net/{name}/wireless")).exists() {
+        "Wi-Fi"
+    } else if name.starts_with("br") {
+        "Network bridge"
+    } else if name.starts_with("docker") || name.starts_with("podman") {
+        "Container network"
+    } else if name.starts_with("en") || name.starts_with("eth") {
+        "Ethernet"
+    } else {
+        match read(&format!("/sys/class/net/{name}/type")).as_str() {
+            "1" => "Wired network",
+            "512" => "Point-to-point network",
+            _ => "Network interface",
+        }
+    }
+}
+
+fn network_info(compact: bool) {
     section("NETWORK");
 
     let addresses = run("ip", &["-brief", "address"]);
-    if !addresses.is_empty() {
-        for line in addresses.lines() {
-            if !line.starts_with("lo ") {
-                panel_line(line.to_string());
+
+    for line in addresses.lines() {
+        let mut fields = line.split_whitespace();
+        let Some(interface) = fields.next() else {
+            continue;
+        };
+
+        if interface == "lo" {
+            continue;
+        }
+
+        let state = fields.next().unwrap_or("Unknown");
+        let addresses: Vec<&str> = fields.collect();
+        let name = interface.split('@').next().unwrap_or(interface);
+        let label = network_label(interface);
+
+        let address_text = if addresses.is_empty() {
+            "No IP address".to_string()
+        } else {
+            addresses.join(", ")
+        };
+
+        item(label, &format!("{state} · {address_text} · {interface}"));
+
+        if !compact {
+            let mac = read(&format!("/sys/class/net/{name}/address"));
+            let mtu = read(&format!("/sys/class/net/{name}/mtu"));
+
+            if !mac.is_empty() && mac != "00:00:00:00:00:00" {
+                item("  MAC address", &mac);
+            }
+            if !mtu.is_empty() {
+                item("  MTU", &mtu);
             }
         }
     }
 
     let route = run("ip", &["route", "show", "default"]);
-    if !route.is_empty() {
-        item("Default route", &first_line(&route));
+    if let Some(line) = route.lines().next() {
+        let parts: Vec<&str> = line.split_whitespace().collect();
+        let gateway = parts
+            .windows(2)
+            .find(|pair| pair[0] == "via")
+            .map(|pair| pair[1]);
+        let device = parts
+            .windows(2)
+            .find(|pair| pair[0] == "dev")
+            .map(|pair| pair[1]);
+
+        if let Some(gateway) = gateway {
+            let value = match device {
+                Some(device) => format!("{gateway} via {device}"),
+                None => gateway.to_string(),
+            };
+            item("Gateway", &value);
+        }
     }
 
-    let dns = read("/etc/resolv.conf");
-    let servers: Vec<&str> = dns
-        .lines()
-        .filter(|l| l.starts_with("nameserver"))
-        .collect();
-    for server in servers {
-        item("DNS", server.trim_start_matches("nameserver").trim());
+    if !compact {
+        let dns = read("/etc/resolv.conf");
+        for server in dns
+            .lines()
+            .filter(|line| line.trim_start().starts_with("nameserver"))
+        {
+            if let Some((_, address)) = server.trim().split_once(char::is_whitespace) {
+                let address = address.trim();
+                let value = if address == "127.0.0.53" || address == "127.0.0.1" {
+                    format!("{address} (local resolver)")
+                } else {
+                    address.to_string()
+                };
+                item("DNS resolver", &value);
+            }
+        }
     }
 
     let wifi = run("nmcli", &["-t", "-f", "ACTIVE,SSID", "dev", "wifi"]);
-    if !wifi.is_empty() {
-        for line in wifi.lines().filter(|l| l.starts_with("yes:")) {
-            item("Wi-Fi SSID", line.trim_start_matches("yes:"));
+    for line in wifi.lines().filter(|line| line.starts_with("yes:")) {
+        if let Some((_, ssid)) = line.split_once(':') {
+            item("Wi-Fi network", ssid);
         }
     }
 }
@@ -990,12 +1072,57 @@ fn peripheral_info() {
     section("CONNECTED PERIPHERALS");
 
     let usb = run("lsusb", &[]);
-    if !usb.is_empty() {
-        for line in usb.lines() {
-            panel_line(format!("USB  {line}"));
+    let mut usb_count = 0usize;
+
+    for line in usb.lines() {
+        let Some((_, description)) = line.split_once(": ID ") else {
+            continue;
+        };
+
+        // Host controllers and root hubs are not user-connected peripherals.
+        if description.contains("Linux Foundation")
+            || description.to_ascii_lowercase().contains("root hub")
+        {
+            continue;
         }
-    } else {
-        item("USB", "lsusb unavailable");
+
+        let description = description.trim();
+        let lower = description.to_ascii_lowercase();
+
+        let (label, detail) = if lower.contains("webcam") || lower.contains("camera") {
+            ("Integrated webcam", description)
+        } else if lower.contains("flash drive")
+            || lower.contains("udisk")
+            || lower.contains("mass storage")
+        {
+            ("USB storage", description)
+        } else if lower.contains("samsung") || lower.contains("galaxy") {
+            ("Samsung Galaxy phone", description)
+        } else if lower.contains("keyboard") {
+            ("USB keyboard", description)
+        } else if lower.contains("mouse") {
+            ("USB mouse", description)
+        } else if lower.contains("bluetooth") {
+            ("Bluetooth adapter", description)
+        } else if lower.contains("audio") || lower.contains("headset") {
+            ("USB audio device", description)
+        } else {
+            ("USB device", description)
+        };
+
+        item(label, detail);
+        usb_count += 1;
+    }
+
+    if usb_count == 0 {
+        item(
+            "USB devices",
+            if usb.is_empty() {
+                "USB device listing unavailable"
+            } else {
+                "No external USB devices detected"
+            },
+        );
     }
 
     match run_with_timeout(
@@ -1005,39 +1132,72 @@ fn peripheral_info() {
     ) {
         Some(bluetooth) if !bluetooth.is_empty() => {
             for line in bluetooth.lines() {
-                panel_line(format!("Bluetooth  {line}"));
+                let detail = line.strip_prefix("Device ").unwrap_or(line);
+                let mut parts = detail.splitn(2, ' ');
+                let address = parts.next().unwrap_or("");
+                let name = parts.next().unwrap_or("Unknown device");
+                item("Bluetooth device", &format!("{name} ({address})"));
             }
         }
-        Some(_) => item("Bluetooth", "No connected devices reported"),
-        None => item("Bluetooth", "Unavailable or timed out"),
+        Some(_) => item("Bluetooth", "No connected devices"),
+        None => {
+            let adapters =
+                run_with_timeout("bluetoothctl", &["list"], std::time::Duration::from_secs(2));
+            if adapters.as_deref().unwrap_or("").trim().is_empty() {
+                item("Bluetooth", "No adapter detected");
+            } else {
+                item("Bluetooth", "Adapter available · no connected devices");
+            }
+        }
     }
 
     let audio = read("/proc/asound/cards");
-    if !audio.is_empty() {
-        for line in audio.lines() {
-            panel_line(format!("Audio  {line}"));
-        }
-    } else {
-        item("Audio", "No ALSA cards detected");
+    let mut audio_count = 0usize;
+
+    for line in audio.lines().filter(|line| line.contains("]:")) {
+        let Some((_, description)) = line.split_once("]:") else {
+            continue;
+        };
+
+        let description = description.trim();
+        let name = description.split(" - ").last().unwrap_or(description);
+
+        let label = if description.to_ascii_lowercase().contains("hda-intel")
+            || name.to_ascii_lowercase().contains("intel")
+        {
+            "Intel onboard audio"
+        } else {
+            "Audio device"
+        };
+
+        item(label, name);
+        audio_count += 1;
     }
 
-    let cameras = fs::read_dir("/dev")
+    if audio_count == 0 {
+        item("Audio", "No audio devices detected");
+    }
+
+    let camera_count = fs::read_dir("/dev")
         .ok()
         .into_iter()
         .flatten()
         .flatten()
-        .filter(|e| e.file_name().to_string_lossy().starts_with("video"))
-        .map(|e| e.file_name().to_string_lossy().to_string())
-        .collect::<Vec<_>>();
+        .filter(|entry| entry.file_name().to_string_lossy().starts_with("video"))
+        .count();
 
-    item(
-        "Camera devices",
-        &if cameras.is_empty() {
-            "None detected".into()
-        } else {
-            cameras.join(", ")
-        },
-    );
+    if camera_count > 0 {
+        item(
+            "Camera",
+            &format!(
+                "{} camera interface{} detected",
+                camera_count,
+                if camera_count == 1 { "" } else { "s" }
+            ),
+        );
+    } else {
+        item("Camera", "No camera detected");
+    }
 }
 
 fn uptime_text() -> String {
@@ -1669,7 +1829,7 @@ fn print_info_layout(logo: Option<(Vec<String>, usize)>) {
     graphics_info();
     display_info();
     storage_info();
-    network_info();
+    network_info(false);
     peripheral_info();
     thunderbolt_info();
     power_info();
@@ -1843,15 +2003,6 @@ fn print_fast_info_layout(logo: Option<(Vec<String>, usize)>) {
         item("Storage", line);
     }
 
-    section("NETWORK");
-    let addresses = run("ip", &["-brief", "address"]);
-    for line in addresses.lines().filter(|l| !l.starts_with("lo ")) {
-        panel_line(line.to_string());
-    }
-
-    let wifi = run("nmcli", &["-t", "-f", "ACTIVE,SSID", "dev", "wifi"]);
-    for line in wifi.lines().filter(|l| l.starts_with("yes:")) {
-        item("Wi-Fi", line.trim_start_matches("yes:"));
-    }
+    network_info(true);
     render_panels(logo);
 }
