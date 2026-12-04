@@ -924,21 +924,174 @@ fn display_info() {
     }
 }
 
-fn storage_info() {
+fn parse_lsblk_pairs(line: &str) -> Vec<(String, String)> {
+    let chars: Vec<char> = line.chars().collect();
+    let mut fields = Vec::new();
+    let mut index = 0;
+
+    while index < chars.len() {
+        while index < chars.len() && chars[index].is_whitespace() {
+            index += 1;
+        }
+
+        let key_start = index;
+        while index < chars.len() && chars[index] != '=' {
+            index += 1;
+        }
+
+        if index >= chars.len() {
+            break;
+        }
+
+        let key: String = chars[key_start..index].iter().collect();
+        index += 1;
+
+        let mut value = String::new();
+
+        if index < chars.len() && chars[index] == '"' {
+            index += 1;
+
+            while index < chars.len() && chars[index] != '"' {
+                if chars[index] == '\\' && index + 1 < chars.len() {
+                    index += 1;
+                }
+                value.push(chars[index]);
+                index += 1;
+            }
+
+            if index < chars.len() {
+                index += 1;
+            }
+        } else {
+            while index < chars.len() && !chars[index].is_whitespace() {
+                value.push(chars[index]);
+                index += 1;
+            }
+        }
+
+        fields.push((key, value));
+    }
+
+    fields
+}
+
+fn storage_device_label(transport: &str, name: &str) -> &'static str {
+    match transport.to_ascii_lowercase().as_str() {
+        "nvme" => "Internal NVMe SSD",
+        "usb" => "USB drive",
+        "sata" => "SATA drive",
+        "ata" => "ATA drive",
+        _ if name.starts_with("nvme") => "Internal NVMe SSD",
+        _ => "Physical drive",
+    }
+}
+
+fn physical_storage_info(compact: bool) {
     section("PHYSICAL STORAGE");
 
     let output = run(
         "lsblk",
-        &["-e7", "-o", "NAME,MODEL,SIZE,TYPE,FSTYPE,MOUNTPOINTS"],
+        &[
+            "-P",
+            "-e7",
+            "-o",
+            "NAME,MODEL,SIZE,TYPE,TRAN,FSTYPE,MOUNTPOINT",
+        ],
     );
 
     if output.is_empty() {
-        item("Storage", "lsblk unavailable");
-    } else {
-        for line in output.lines().skip(1) {
-            panel_line(line.to_string());
+        item("Storage", "Physical drive information unavailable");
+        return;
+    }
+
+    let mut disk_count = 0usize;
+
+    for line in output.lines() {
+        let fields = parse_lsblk_pairs(line);
+        let get = |key: &str| {
+            fields
+                .iter()
+                .find(|(field, _)| field == key)
+                .map(|(_, value)| value.as_str())
+                .unwrap_or("")
+        };
+
+        let name = get("NAME");
+        let model = get("MODEL");
+        let size = get("SIZE");
+        let device_type = get("TYPE");
+        let transport = get("TRAN");
+        let filesystem = get("FSTYPE");
+        let mount = get("MOUNTPOINT");
+
+        if name.is_empty() {
+            continue;
+        }
+
+        if device_type == "disk" {
+            // zram and other memory-backed devices are not physical drives.
+            if name.starts_with("zram") || name.starts_with("loop") || name.starts_with("ram") {
+                continue;
+            }
+
+            disk_count += 1;
+
+            let label = storage_device_label(transport, name);
+            let model = if model.is_empty() {
+                "Model unavailable"
+            } else {
+                model
+            };
+
+            item(label, &format!("{model} · {size}"));
+
+            if !compact {
+                item("  Device", name);
+            }
+        } else if !compact && (device_type == "part" || device_type == "crypt") {
+            let label = if device_type == "crypt" {
+                "  Encrypted volume".to_string()
+            } else {
+                let number = name
+                    .trim_end_matches(|character: char| !character.is_ascii_digit())
+                    .chars()
+                    .rev()
+                    .take_while(|character| character.is_ascii_digit())
+                    .collect::<String>()
+                    .chars()
+                    .rev()
+                    .collect::<String>();
+
+                if number.is_empty() {
+                    "  Partition".to_string()
+                } else {
+                    format!("  Partition {number}")
+                }
+            };
+
+            let filesystem = if filesystem.is_empty() {
+                "No filesystem".to_string()
+            } else {
+                filesystem.to_string()
+            };
+
+            let mut details = vec![size.to_string(), filesystem];
+
+            if !mount.is_empty() {
+                details.push(mount.to_string());
+            }
+
+            item(&label, &details.join(" · "));
         }
     }
+
+    if disk_count == 0 {
+        item("Physical drives", "No physical drives detected");
+    }
+}
+
+fn storage_info() {
+    physical_storage_info(false);
 
     section("FILESYSTEM USAGE");
     let filesystems = filesystem_usage();
@@ -1995,13 +2148,7 @@ fn print_fast_info_layout(logo: Option<(Vec<String>, usize)>) {
         }
     }
 
-    let disks = run("lsblk", &["-dn", "-e7", "-o", "NAME,SIZE,MODEL,TYPE"]);
-    for line in disks
-        .lines()
-        .filter(|l| l.split_whitespace().last() == Some("disk"))
-    {
-        item("Storage", line);
-    }
+    physical_storage_info(true);
 
     network_info(true);
     render_panels(logo);
