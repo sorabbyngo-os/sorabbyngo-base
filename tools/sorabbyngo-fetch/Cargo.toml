@@ -1,0 +1,22 @@
+[package]
+name = "sorabbyngo-fetch"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+name = "sorabbyngo_fetch"
+path = "src/lib.rs"
+
+[[bin]]
+name = "sorabbyngo-fastfetch"
+path = "src/bin/fastfetch.rs"
+
+[[bin]]
+name = "sorabbyngo-deepfetch"
+path = "src/bin/deepfetch.rs"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
