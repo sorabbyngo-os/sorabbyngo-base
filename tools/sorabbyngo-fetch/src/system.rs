@@ -67,7 +67,7 @@ const ENTRY_SEPARATOR: &str = "\u{1f}SORABBYNGO_ENTRY_SEPARATOR";
 
 fn item(label: &str, value: &str) {
     if !value.trim().is_empty() {
-        panel_line(format!("{label:<17}: {value}"));
+        panel_line(format!("{label}: {value}"));
         panel_line(ENTRY_SEPARATOR.to_string());
     }
 }
@@ -171,6 +171,7 @@ fn panel_line(line: String) {
 }
 
 fn wrap_panel_line(line: &str, width: usize) -> Vec<String> {
+    let width = width.max(1);
     let (prefix, value) = match line.split_once(": ") {
         Some((prefix, value)) => (Some(prefix), value),
         None => (None, line),
@@ -178,25 +179,63 @@ fn wrap_panel_line(line: &str, width: usize) -> Vec<String> {
 
     let first_prefix = prefix.map(|label| format!("{label}: ")).unwrap_or_default();
     let continuation = prefix
-        .map(|label| " ".repeat(label.chars().count() + 2))
+        .map(|label| " ".repeat((label.chars().count() + 2).min(width.saturating_sub(1))))
         .unwrap_or_default();
 
     let mut result = Vec::new();
-    let mut current = first_prefix.clone();
+    let mut current = first_prefix;
 
     for word in value.split_whitespace() {
         let separator = usize::from(!current.is_empty() && !current.ends_with(' '));
-        if current.chars().count() + separator + word.chars().count() > width
-            && current.trim().len() > 0
-        {
-            result.push(current);
+
+        if current.chars().count() + separator + word.chars().count() <= width {
+            if separator == 1 {
+                current.push(' ');
+            }
+            current.push_str(word);
+            continue;
+        }
+
+        if !current.trim().is_empty() {
+            result.push(std::mem::take(&mut current));
             current = continuation.clone();
         }
 
-        if !current.is_empty() && !current.ends_with(' ') {
-            current.push(' ');
+        let mut remaining = word;
+
+        while !remaining.is_empty() {
+            let separator = usize::from(!current.is_empty() && !current.ends_with(' '));
+            let available = width.saturating_sub(current.chars().count() + separator);
+
+            if remaining.chars().count() <= available {
+                if separator == 1 {
+                    current.push(' ');
+                }
+                current.push_str(remaining);
+                break;
+            }
+
+            if available == 0 {
+                if !current.trim().is_empty() {
+                    result.push(std::mem::take(&mut current));
+                    current = continuation.clone();
+                    continue;
+                }
+
+                let chunk: String = remaining.chars().take(width).collect();
+                let consumed = chunk.len();
+                result.push(chunk);
+                remaining = &remaining[consumed..];
+                continue;
+            }
+
+            let chunk: String = remaining.chars().take(available).collect();
+            let consumed = chunk.len();
+            current.push_str(&chunk);
+            result.push(std::mem::take(&mut current));
+            current = continuation.clone();
+            remaining = &remaining[consumed..];
         }
-        current.push_str(word);
     }
 
     if !current.trim().is_empty() {
@@ -290,22 +329,21 @@ fn render_panels(logo: Option<(Vec<String>, usize)>) {
                 })
         })
         .unwrap_or(100)
-        .clamp(38, 200);
+        .clamp(38, 300);
 
     let mut panels = PANELS.with(|panels| std::mem::take(&mut *panels.borrow_mut()));
 
-    // Keep the logo beside a SYSTEM panel sized to its actual contents.
+    // The logo and SYSTEM panel together occupy the full terminal row.
     if let Some((logo_lines, logo_width)) = logo {
         if let Some((title, lines)) = panels.first().cloned() {
             let gap = 3;
             let available = terminal_width.saturating_sub(logo_width + gap);
 
-            if available >= 40 {
+            if available >= 26 {
                 panels.remove(0);
 
-                let system_width = panel_natural_width(&title, &lines, available);
-                let system_rows = wrap_panel_entries(lines, system_width.saturating_sub(2));
-                let system_block = render_panel_block(&title, &system_rows, system_width);
+                let system_rows = wrap_panel_entries(lines, available.saturating_sub(2));
+                let system_block = render_panel_block(&title, &system_rows, available);
                 let height = logo_lines.len().max(system_block.len());
 
                 for row in 0..height {
@@ -330,6 +368,13 @@ fn render_panels(logo: Option<(Vec<String>, usize)>) {
                     println!("{line}");
                 }
                 println!();
+
+                let system_rows = wrap_panel_entries(lines, terminal_width.saturating_sub(2));
+                let block = render_panel_block(&title, &system_rows, terminal_width);
+                for line in block {
+                    println!("{line}");
+                }
+                println!();
             }
         } else {
             for line in logo_lines {
@@ -339,45 +384,34 @@ fn render_panels(logo: Option<(Vec<String>, usize)>) {
         }
     }
 
-    // Each remaining panel gets its own natural width.
-    let columns = if terminal_width >= 100 { 2 } else { 1 };
+    let columns = if terminal_width >= 80 { 2 } else { 1 };
     let gap = 4;
 
     for group in panels.chunks(columns) {
         let available = terminal_width.saturating_sub(gap * group.len().saturating_sub(1));
 
-        // Give Hardware the larger share; Network wraps long interface rows.
-        let is_hardware_network_pair = group.len() == 2
-            && group[0].0.eq_ignore_ascii_case("HARDWARE")
-            && group[1].0.eq_ignore_ascii_case("NETWORK");
-
-        let mut widths: Vec<usize> = if is_hardware_network_pair {
-            let hardware_width = available * 3 / 5;
-            vec![hardware_width, available - hardware_width]
+        // Allocate the whole row. Content influences the proportions, but
+        // neither panel can consume the entire row and starve its neighbour.
+        let widths: Vec<usize> = if group.len() == 1 {
+            vec![available]
         } else {
-            group
-                .iter()
-                .map(|(title, lines)| panel_natural_width(title, lines, terminal_width))
-                .collect()
-        };
+            let is_hardware_network = group[0].0.eq_ignore_ascii_case("HARDWARE")
+                && group[1].0.eq_ignore_ascii_case("NETWORK");
 
-        // If another pair is too wide, shrink the wider panel first.
-        let mut total: usize = widths.iter().sum();
-
-        while total > available {
-            let Some((index, widest)) = widths
-                .iter()
-                .enumerate()
-                .filter(|(_, width)| **width > 26)
-                .max_by_key(|(_, width)| **width)
-            else {
-                break;
+            let first_share = if is_hardware_network {
+                0.60
+            } else {
+                let first = panel_natural_width(&group[0].0, &group[0].1, available);
+                let second = panel_natural_width(&group[1].0, &group[1].1, available);
+                (first as f64 / (first + second).max(1) as f64).clamp(0.35, 0.65)
             };
 
-            let reduction = (total - available).min(widest - 26);
-            widths[index] -= reduction;
-            total -= reduction;
-        }
+            let first_width = ((available as f64 * first_share).round() as usize).clamp(
+                26.min(available),
+                available.saturating_sub(26).max(26.min(available)),
+            );
+            vec![first_width, available - first_width]
+        };
 
         let rendered: Vec<Vec<String>> = group
             .iter()
@@ -913,7 +947,7 @@ fn storage_info() {
         item("Disk usage", "Mounted filesystem information unavailable");
     } else {
         for (mount, usage) in filesystems {
-            item(&format!("Disk ({mount})"), &usage);
+            item("Disk", &format!("{mount} · {usage}"));
         }
     }
 }
@@ -1745,7 +1779,7 @@ fn print_fast_info_layout(logo: Option<(Vec<String>, usize)>) {
 
     for (mount, usage) in filesystem_usage() {
         if mount == "/" || mount == "/home" {
-            item(&format!("Disk ({mount})"), &usage);
+            item("Disk", &format!("{mount} · {usage}"));
         }
     }
 
