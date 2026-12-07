@@ -1,65 +1,33 @@
+# Sorabbyngo Plymouth theme
+# 72 frames; the reveal advances once every REFRESH_DIVISOR refreshes.
+# Increase REFRESH_DIVISOR to slow the animation; decrease it to speed up.
+
 Window.SetBackgroundTopColor(0.0, 0.0, 0.0);
 Window.SetBackgroundBottomColor(0.0, 0.0, 0.0);
 
-logo_frames = [];
-logo_frames[0] = Image("sorabbyngo-frame-00.png");
-logo_frames[1] = Image("sorabbyngo-frame-01.png");
-logo_frames[2] = Image("sorabbyngo-frame-02.png");
-logo_frames[3] = Image("sorabbyngo-frame-03.png");
-logo_frames[4] = Image("sorabbyngo-frame-04.png");
-logo_frames[5] = Image("sorabbyngo-frame-05.png");
-logo_frames[6] = Image("sorabbyngo-frame-06.png");
-logo_frames[7] = Image("sorabbyngo-frame-07.png");
-logo_frames[8] = Image("sorabbyngo-frame-08.png");
-logo_frames[9] = Image("sorabbyngo-frame-09.png");
-logo_frames[10] = Image("sorabbyngo-frame-10.png");
-logo_frames[11] = Image("sorabbyngo-frame-11.png");
-logo_frames[12] = Image("sorabbyngo-frame-12.png");
-logo_frames[13] = Image("sorabbyngo-frame-13.png");
-logo_frames[14] = Image("sorabbyngo-frame-14.png");
-logo_frames[15] = Image("sorabbyngo-frame-15.png");
-logo_frames[16] = Image("sorabbyngo-frame-16.png");
-logo_frames[17] = Image("sorabbyngo-frame-17.png");
-logo_frames[18] = Image("sorabbyngo-frame-18.png");
-logo_frames[19] = Image("sorabbyngo-frame-19.png");
-logo_frames[20] = Image("sorabbyngo-frame-20.png");
-logo_frames[21] = Image("sorabbyngo-frame-21.png");
-logo_frames[22] = Image("sorabbyngo-frame-22.png");
-logo_frames[23] = Image("sorabbyngo-frame-23.png");
-logo_frames[24] = Image("sorabbyngo-frame-24.png");
-logo_frames[25] = Image("sorabbyngo-frame-25.png");
-logo_frames[26] = Image("sorabbyngo-frame-26.png");
-logo_frames[27] = Image("sorabbyngo-frame-27.png");
-logo_frames[28] = Image("sorabbyngo-frame-28.png");
-logo_frames[29] = Image("sorabbyngo-frame-29.png");
-logo_frames[30] = Image("sorabbyngo-frame-30.png");
-logo_frames[31] = Image("sorabbyngo-frame-31.png");
-logo_frames[32] = Image("sorabbyngo-frame-32.png");
-logo_frames[33] = Image("sorabbyngo-frame-33.png");
-logo_frames[34] = Image("sorabbyngo-frame-34.png");
-logo_frames[35] = Image("sorabbyngo-frame-35.png");
-logo_frames[36] = Image("sorabbyngo-frame-36.png");
-logo_frames[37] = Image("sorabbyngo-frame-37.png");
-logo_frames[38] = Image("sorabbyngo-frame-38.png");
-logo_frames[39] = Image("sorabbyngo-frame-39.png");
-logo_frames[40] = Image("sorabbyngo-frame-40.png");
+frame_count = 72;
+frame_index = 1;
+refresh_counter = 0;
+REFRESH_DIVISOR = 8;
 
-logo_sprite = Sprite(logo_frames[0]);
-logo_sprite.SetOpacity(1);
-frame = 0;
-tick = 0;
+for (i = 1; i <= frame_count; i++) {
+    frames[i] = Image("frame-" + i + ".png");
+}
+
+logo_sprite = Sprite(frames[1]);
+logo_sprite.SetX(Window.GetWidth() / 2 - frames[1].GetWidth() / 2);
+logo_sprite.SetY(Window.GetHeight() / 2 - frames[1].GetHeight() / 2);
+logo_sprite.SetZ(100);
 
 fun refresh_callback() {
-    tick += 1;
-    if (tick >= 5) {
-        tick = 0;
-        if (frame < 40) {
-            frame += 1;
-            logo_sprite.SetImage(logo_frames[frame]);
+    if (frame_index < frame_count) {
+        refresh_counter++;
+        if (refresh_counter >= REFRESH_DIVISOR) {
+            refresh_counter = 0;
+            frame_index++;
+            logo_sprite.SetImage(frames[frame_index]);
         }
     }
-    logo_sprite.SetX(Window.GetWidth() / 2 - logo_frames[frame].GetWidth() / 2);
-    logo_sprite.SetY(Window.GetHeight() / 2 - logo_frames[frame].GetHeight() / 2);
 }
 
 Plymouth.SetRefreshFunction(refresh_callback);

@@ -1,6 +1,6 @@
 [Plymouth Theme]
-Name=Sorabbyngo OS
-Description=Sorabbyngo OS boot splash
+Name=Sorabbyngo
+Description=Sorabbyngo OS upward-drawing luminous logo
 ModuleName=script
 
 [script]

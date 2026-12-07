@@ -7,21 +7,25 @@ ARG PACKAGE_SETS="core desktop security containers ${DESKTOP}"
 COPY images/packages-*.list /tmp/pkg/
 COPY packaging/keys/sorabbyngo-rpm-signing.pub /tmp/sorabbyngo-rpm-signing.pub
 COPY packaging/gnome/packages/gdm/RPMS/x86_64/gdm-50.3-1.sorabbyngo.fc44.x86_64.rpm /tmp/gdm.rpm
+COPY packaging/sorabbyngo/RPMS/x86_64/sorabbyngo-compat-0.1.0-1.x86_64.rpm /tmp/sorabbyngo-compat.rpm
+COPY packaging/sorabbyngo/RPMS/x86_64/sorabbyngo-fetch-engine-0.1.0-2.x86_64.rpm /tmp/sorabbyngo-fetch-engine.rpm
 
 RUN set -eu; \
     for s in ${PACKAGE_SETS}; do \
       sed -e 's/#.*//' -e 's/[[:space:]]*$//' -e '/^$/d' "/tmp/pkg/packages-${s}.list"; \
     done | sort -u > /tmp/packages.txt; \
+    rpm --import /tmp/sorabbyngo-rpm-signing.pub; \
+    rpmkeys --checksig --verbose /tmp/sorabbyngo-compat.rpm /tmp/sorabbyngo-fetch-engine.rpm; \
     if [ "${DESKTOP}" = gnome ]; then \
-      rpm --import /tmp/sorabbyngo-rpm-signing.pub; \
       rpmkeys --checksig --verbose /tmp/gdm.rpm; \
-      dnf -y install --setopt=install_weak_deps=False --setopt=localpkg_gpgcheck=True $(cat /tmp/packages.txt) /tmp/gdm.rpm; \
+      dnf -y install --setopt=install_weak_deps=False --setopt=localpkg_gpgcheck=True $(cat /tmp/packages.txt) /tmp/gdm.rpm /tmp/sorabbyngo-compat.rpm /tmp/sorabbyngo-fetch-engine.rpm; \
       rpm -q gdm; \
     else \
-      dnf -y install --setopt=install_weak_deps=False $(cat /tmp/packages.txt); \
+      dnf -y install --setopt=install_weak_deps=False --setopt=localpkg_gpgcheck=True $(cat /tmp/packages.txt) /tmp/sorabbyngo-compat.rpm /tmp/sorabbyngo-fetch-engine.rpm; \
     fi; \
+    rpm -q sorabbyngo-compat sorabbyngo-fetch-engine; \
     dnf clean all; \
-    rm -rf /tmp/pkg /tmp/packages.txt /tmp/gdm.rpm /tmp/sorabbyngo-rpm-signing.pub /var/cache/libdnf5 /var/cache/ldconfig /var/lib/dnf/repos /var/log/dnf5.log /run/dnf
+    rm -rf /tmp/pkg /tmp/packages.txt /tmp/gdm.rpm /tmp/sorabbyngo-compat.rpm /tmp/sorabbyngo-fetch-engine.rpm /tmp/sorabbyngo-rpm-signing.pub /var/cache/libdnf5 /var/cache/ldconfig /var/lib/dnf/repos /var/log/dnf5.log /run/dnf
 
 COPY overlays/os-release /usr/lib/os-release
 
@@ -35,7 +39,23 @@ COPY overlays/tmpfiles/sorabbyngo-plymouth.conf /usr/lib/tmpfiles.d/sorabbyngo-p
 COPY overlays/tmpfiles/sorabbyngo-base.conf /usr/lib/tmpfiles.d/sorabbyngo-base.conf
 COPY overlays/plymouth/sorabbyngo/ /usr/share/plymouth/themes/sorabbyngo/
 RUN plymouth-set-default-theme sorabbyngo
+RUN set -eu; \
+    test -s /usr/lib64/plymouth/renderers/drm.so; \
+    test -s /usr/lib64/plymouth/renderers/frame-buffer.so; \
+    test -s /usr/lib64/plymouth/script.so
 RUN set -eu; set -- /usr/lib/modules/*; [ "$#" -eq 1 ]; kver="${1##*/}"; env DRACUT_NO_XATTR=1 dracut -vf "/usr/lib/modules/${kver}/initramfs.img" "$kver"
+RUN set -eu; \
+    initramfs="$(find /usr/lib/modules -maxdepth 2 -name initramfs.img -print -quit)"; \
+    test -n "$initramfs"; \
+    lsinitrd "$initramfs" > /tmp/sorabbyngo-initramfs.list; \
+    grep -q 'usr/share/plymouth/themes/sorabbyngo/sorabbyngo.plymouth' /tmp/sorabbyngo-initramfs.list; \
+    grep -q 'usr/share/plymouth/themes/sorabbyngo/sorabbyngo.script' /tmp/sorabbyngo-initramfs.list; \
+    for frame in $(seq 1 72); do \
+      name="frame-${frame}.png"; \
+      grep -q "usr/share/plymouth/themes/sorabbyngo/$name" /tmp/sorabbyngo-initramfs.list; \
+    done; \
+    rm -f /tmp/sorabbyngo-initramfs.list
+
 
 RUN set -eu; \
     grep -qx 'ID=sorabbyngo' /usr/lib/os-release; \

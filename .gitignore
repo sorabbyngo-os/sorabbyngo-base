@@ -10,3 +10,9 @@
 
 # Local generated artifacts
 /artifacts/
+
+# Bundled, signed Sorabbyngo OS RPMs
+!/packaging/sorabbyngo/
+!/packaging/sorabbyngo/RPMS/
+!/packaging/sorabbyngo/RPMS/x86_64/
+!/packaging/sorabbyngo/RPMS/x86_64/*.rpm
